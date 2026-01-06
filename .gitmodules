@@ -1,0 +1,3 @@
+[submodule "versions/core"]
+	path = versions/core
+	url = https://github.com/juanjosegarciaripoll/seemps2.git

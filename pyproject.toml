@@ -1,0 +1,17 @@
+[project]
+name = "seemps-benchmarks"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "seemps",
+]
+
+[tool.uv.workspace]
+members = [
+    "versions/core",
+]
+
+[tool.uv.sources]
+seemps = { workspace = true }
