@@ -1,7 +1,7 @@
 # pyright: standard
 import numpy as np
 import sys
-from .benchmark import BenchmarkSet, BenchmarkGroup
+from benchmark import BenchmarkSet, BenchmarkGroup
 import seemps
 from seemps.state import CanonicalMPS, GHZ, scprod, DEFAULT_STRATEGY, random_uniform_mps
 
@@ -86,12 +86,13 @@ def run_all():
             ),
         ],
     )
-    if len(sys.argv) > 1:
-        data.write(sys.argv[1])
-    else:
-        data.write("./benchmark_numpy.json")
+    print("JSON:", flush=True)
+    data.write("stdout")
 
 
 if __name__ == "__main__":
-    print(sys.argv)
-    run_all()
+    try:
+        print(sys.argv)
+        run_all()
+    except Exception as e:
+        print(f"Exception found:\n{e}")

@@ -6,6 +6,7 @@ import time
 import gc
 import warnings
 import numpy as np
+import sys
 
 
 @dataclass
@@ -141,8 +142,11 @@ class BenchmarkSet:
     def write(self, filename: str | None = None):
         if not filename:
             filename = self.name + ".json"
-        with open(filename, "w") as f:
-            json.dump(self.tojson(), f)
+        if filename == "stdout":
+            json.dump(self.tojson(), sys.stdout)
+        else:
+            with open(filename, "w") as f:
+                json.dump(self.tojson(), f)
 
     def tojson(self):
         return {

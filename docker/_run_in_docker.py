@@ -2,6 +2,73 @@ from pathlib import Path
 import subprocess
 import tempfile
 import shutil
+import sys
+
+
+def _run_and_stream(cmd, check=True, **kwargs):
+    """
+    Run a subprocess command while streaming output to console and capturing it.
+
+    Args:
+        cmd: Command to run (list of strings)
+        check: If True, raise CalledProcessError on non-zero exit
+        **kwargs: Additional arguments (most are ignored, for compatibility)
+
+    Returns:
+        CompletedProcess with stdout and stderr captured
+    """
+    process = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        bufsize=1,  # Line buffered
+    )
+    stdout, stderr = process.stdout, process.stderr
+    assert stdout is not None and stderr is not None
+
+    stdout_lines = []
+    stderr_lines = []
+
+    # Read output in real-time
+    while True:
+        stdout_line = stdout.readline()
+        stderr_line = stderr.readline()
+
+        if stdout_line:
+            print(stdout_line, end="", flush=True)
+            stdout_lines.append(stdout_line)
+
+        if stderr_line:
+            print(stderr_line, end="", file=sys.stderr, flush=True)
+            stderr_lines.append(stderr_line)
+
+        # Check if process has finished
+        if process.poll() is not None and not stdout_line and not stderr_line:
+            break
+
+    # Get any remaining output
+    remaining_stdout, remaining_stderr = process.communicate()
+    if remaining_stdout:
+        print(remaining_stdout, end="", flush=True)
+        stdout_lines.append(remaining_stdout)
+    if remaining_stderr:
+        print(remaining_stderr, end="", file=sys.stderr, flush=True)
+        stderr_lines.append(remaining_stderr)
+
+    stdout_text = "".join(stdout_lines)
+    stderr_text = "".join(stderr_lines)
+
+    # Check return code
+    if check and process.returncode != 0:
+        raise subprocess.CalledProcessError(
+            process.returncode, cmd, stdout_text, stderr_text
+        )
+
+    # Return a CompletedProcess-like object
+    return subprocess.CompletedProcess(
+        cmd, process.returncode, stdout_text, stderr_text
+    )
 
 
 def run_script_with_docker(
@@ -94,16 +161,12 @@ def _prepare_docker_image(base_image: str, source: str, version_id: str) -> str:
             repo_path = tmpdir_path / repo_name
             print(f"Cloning repository: {source}")
             try:
-                subprocess.run(
+                _run_and_stream(
                     ["git", "clone", source, str(repo_path)],
                     check=True,
-                    capture_output=True,
-                    text=True,
                 )
             except subprocess.CalledProcessError as e:
-                print("✗ Git clone failed:")
-                print(f"stdout: {e.stdout}")
-                print(f"stderr: {e.stderr}")
+                print("✗ Git clone failed")
                 raise Exception(f"Failed to clone repository: {source}") from e
 
             # Create Dockerfile for git source
@@ -136,16 +199,12 @@ RUN pip install --no-cache-dir /app/library
         # Build the image
         print(f"Building Docker image: {image_name}")
         try:
-            subprocess.run(
+            _run_and_stream(
                 ["docker", "build", "-t", image_name, str(tmpdir_path)],
                 check=True,
-                capture_output=True,
-                text=True,
             )
         except subprocess.CalledProcessError as e:
-            print("✗ Docker build failed:")
-            print(f"stdout: {e.stdout}")
-            print(f"stderr: {e.stderr}")
+            print("✗ Docker build failed")
             raise Exception(f"Failed to build Docker image: {image_name}") from e
 
     return image_name
@@ -172,7 +231,7 @@ def _run_script_in_container(
     print(f"Running script: {script_filename}")
 
     # Run the container with the script folder mounted
-    result = subprocess.run(
+    result = _run_and_stream(
         [
             "docker",
             "run",
@@ -185,8 +244,6 @@ def _run_script_in_container(
             "python",
             script_filename,
         ],
-        capture_output=True,
-        text=True,
         check=True,
     )
 
@@ -202,11 +259,9 @@ def _cleanup_docker_image(image_name: str) -> None:
     """
     print(f"Cleaning up Docker image: {image_name}")
     try:
-        subprocess.run(
+        _run_and_stream(
             ["docker", "rmi", "-f", image_name],
             check=True,
-            capture_output=True,
-            text=True,
         )
         print(f"✓ Removed image: {image_name}")
     except subprocess.CalledProcessError as e:

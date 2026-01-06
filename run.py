@@ -122,11 +122,12 @@ def main():
     parser = argparse.ArgumentParser("run", description="Run benchmarks")
     parser.add_argument("--mps", action="store_true", help="Run MPS benchmarks")
     parser.add_argument("--versions", action="store_true", help="List active versions")
+    parser.add_argument("--force", action="store_true", help="Force benchmark rerun")
     args = parser.parse_args(sys.argv[1:])
     if args.versions:
         list_local_versions()
     if args.mps:
-        run_mps_benchmark()
+        run_mps_benchmark(force=args.force)
 
 
 if __name__ == "__main__":
