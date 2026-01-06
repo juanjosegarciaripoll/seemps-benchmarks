@@ -13,18 +13,21 @@ def run_script_with_docker(
     output_file: Path,
 ) -> bool:
     """
-    Run a series of scripts using Docker with different library versions.
+    Run a script using Docker with a specific library version.
 
     Args:
-        script_filename: Name of the Python file to run in each container
-        script_folder: Path to folder containing the script scripts
-        versions: List of tuples (docker_image, source) where:
-            - docker_image: Name of the Docker base image (e.g., "python:3.11")
-            - source: Either a git URL or a local folder path for the library
-        output_folder: Optional folder to save results (defaults to ./script_results)
+        name: Identifier for this benchmark run
+        script_filename: Name of the Python file to run in the container
+        script_folder: Path to folder containing the script
+        docker_image: Name of the Docker base image (e.g., "python:3.11")
+        source: Either a git URL or a local folder path for the library
+        output_file: Path to save the script output
 
     Returns:
-        Dictionary mapping version identifiers to their script results
+        True if successful
+
+    Raises:
+        Exception: If image creation or script execution fails
     """
     version_id = f"v{name}_{docker_image.replace(':', '_').replace('/', '_')}"
     print(f"\n{'=' * 60}")
@@ -33,6 +36,7 @@ def run_script_with_docker(
     print(f"Source: {source}")
     print(f"{'=' * 60}\n")
 
+    image_name = None
     try:
         # Prepare the Docker image with the library installed
         image_name = _prepare_docker_image(docker_image, source, version_id)
@@ -50,9 +54,10 @@ def run_script_with_docker(
         print(f"✓ script completed successfully for {version_id}")
         return True
 
-    except Exception as e:
-        print(f"✗ Error running script for {version_id}: {e}")
-        return False
+    finally:
+        # Clean up the Docker image
+        if image_name is not None:
+            _cleanup_docker_image(image_name)
 
 
 def _prepare_docker_image(base_image: str, source: str, version_id: str) -> str:
@@ -66,6 +71,9 @@ def _prepare_docker_image(base_image: str, source: str, version_id: str) -> str:
 
     Returns:
         Name of the prepared Docker image
+
+    Raises:
+        Exception: If git clone or docker build fails
     """
     image_name = f"script_{version_id}:latest"
 
@@ -85,11 +93,18 @@ def _prepare_docker_image(base_image: str, source: str, version_id: str) -> str:
             repo_name = "library_source"
             repo_path = tmpdir_path / repo_name
             print(f"Cloning repository: {source}")
-            subprocess.run(
-                ["git", "clone", source, str(repo_path)],
-                check=True,
-                capture_output=True,
-            )
+            try:
+                subprocess.run(
+                    ["git", "clone", source, str(repo_path)],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+            except subprocess.CalledProcessError as e:
+                print("✗ Git clone failed:")
+                print(f"stdout: {e.stdout}")
+                print(f"stderr: {e.stderr}")
+                raise Exception(f"Failed to clone repository: {source}") from e
 
             # Create Dockerfile for git source
             dockerfile_content = f"""FROM {base_image}
@@ -120,11 +135,18 @@ RUN pip install --no-cache-dir /app/library
 
         # Build the image
         print(f"Building Docker image: {image_name}")
-        subprocess.run(
-            ["docker", "build", "-t", image_name, str(tmpdir_path)],
-            check=True,
-            capture_output=True,
-        )
+        try:
+            subprocess.run(
+                ["docker", "build", "-t", image_name, str(tmpdir_path)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+        except subprocess.CalledProcessError as e:
+            print("✗ Docker build failed:")
+            print(f"stdout: {e.stdout}")
+            print(f"stderr: {e.stderr}")
+            raise Exception(f"Failed to build Docker image: {image_name}") from e
 
     return image_name
 
@@ -135,11 +157,11 @@ def _run_script_in_container(
     script_filename: str,
 ) -> str:
     """
-    Run the script script inside a Docker container.
+    Run the script inside a Docker container.
 
     Args:
         image_name: Name of the Docker image to use
-        script_folder: Local folder containing script scripts
+        script_folder: Local folder containing script
         script_filename: Name of the script file to run
 
     Returns:
@@ -169,3 +191,24 @@ def _run_script_in_container(
     )
 
     return result.stdout
+
+
+def _cleanup_docker_image(image_name: str) -> None:
+    """
+    Remove a Docker image.
+
+    Args:
+        image_name: Name of the Docker image to remove
+    """
+    print(f"Cleaning up Docker image: {image_name}")
+    try:
+        subprocess.run(
+            ["docker", "rmi", "-f", image_name],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        print(f"✓ Removed image: {image_name}")
+    except subprocess.CalledProcessError as e:
+        print(f"⚠ Warning: Failed to remove image {image_name}")
+        print(f"stderr: {e.stderr}")
