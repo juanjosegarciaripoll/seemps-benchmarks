@@ -15,7 +15,7 @@ class Benchmark:
     name: str
     script: str
     script_folder: Path
-    version: Path | str
+    libraries: list[Path | str]
     output: Path
     image: str
     extra_docker_commands: list[str]
@@ -25,7 +25,7 @@ class Benchmark:
         name: str,
         script: str,
         script_folder: Path,
-        version: Path | str,
+        libraries: list[Path | str],
         image: str | None = None,
         output: Path | None = None,
         extra_docker_commands: list[str] = [],
@@ -40,12 +40,13 @@ class Benchmark:
             raise Exception(f"Cannot find {script} within {script_folder}")
         self.script = script
         self.script_folder = script_folder
-        if isinstance(version, str):
-            if version[:8] != "https://" and version[:7] != "http://":
-                raise Exception(f"Invalid url {version}")
-        elif not version.exists():
-            raise Exception(f"Invalid path {version}")
-        self.version = version
+        for library in libraries:
+            if isinstance(library, str):
+                if library[:8] != "https://" and library[:7] != "http://":
+                    raise Exception(f"Invalid url {libraries}")
+            elif not library.exists():
+                raise Exception(f"Invalid path {libraries}")
+        self.libraries = libraries
         if image is None:
             python_version = sys.version_info
             image = f"python:{python_version.major}.{python_version.minor}"
@@ -53,10 +54,11 @@ class Benchmark:
         self.extra_docker_commands = extra_docker_commands
 
     @property
-    def version_str(self) -> str:
-        if isinstance(self.version, str):
-            return self.version
-        return self.version.absolute().as_posix()
+    def libraries_as_str(self) -> list[str]:
+        return [
+            library.absolute().as_posix() if isinstance(library, Path) else library
+            for library in self.libraries
+        ]
 
     def run(
         self,
@@ -71,7 +73,7 @@ class Benchmark:
             self.script,
             self.script_folder,
             self.image,
-            self.version_str,
+            self.libraries_as_str,
             self.output,
             self.extra_docker_commands,
         )
@@ -114,7 +116,7 @@ def get_mps_benchmarks() -> list[Benchmark]:
             name=version.name,
             script="benchmark_mps.py",
             script_folder=Path("./benchmark"),
-            version=version,
+            libraries=[version],
             extra_docker_commands=[
                 "RUN pip install --no-cache-dir pyyaml",
             ],
@@ -125,7 +127,7 @@ def get_mps_benchmarks() -> list[Benchmark]:
             name="conda " + version.name,
             script="benchmark_mps.py",
             script_folder=Path("./benchmark"),
-            version=version,
+            libraries=[version],
             image="condaforge/miniforge3",
             extra_docker_commands=[
                 "RUN conda install -y -q pyyaml c-compiler cxx-compiler",

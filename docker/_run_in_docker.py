@@ -98,7 +98,7 @@ def run_script_with_docker(
     script_filename: str,
     script_folder: Path,
     docker_image: str,
-    source: str,
+    libraries: list[str],
     output_file: Path,
     extra_docker_commands: list[str],
 ) -> bool:
@@ -110,7 +110,7 @@ def run_script_with_docker(
         script_filename: Name of the Python file to run in the container
         script_folder: Path to folder containing the script
         docker_image: Name of the Docker base image (e.g., "python:3.11")
-        source: Either a git URL or a local folder path for the library
+        libraries: List of either a git URL or a local folder path for each library
         output_file: Path to save the script output
 
     Returns:
@@ -123,14 +123,14 @@ def run_script_with_docker(
     print(f"\n{'=' * 60}")
     print(f"Running script for version: {version_id}")
     print(f"Docker image: {docker_image}")
-    print(f"Source: {source}")
+    print(f"Libraries: {libraries}")
     print(f"{'=' * 60}\n")
 
     image_name = None
     try:
         # Prepare the Docker image with the library installed
         image_name = _prepare_docker_image(
-            docker_image, source, version_id, extra_docker_commands
+            docker_image, libraries, version_id, extra_docker_commands
         )
 
         # Run the script in the container
@@ -153,7 +153,10 @@ def run_script_with_docker(
 
 
 def _prepare_docker_image(
-    base_image: str, source: str, version_id: str, extra_docker_commands: list[str]
+    base_image: str,
+    libraries: list[str],
+    version_id: str,
+    extra_docker_commands: list[str],
 ) -> str:
     """
     Prepare a Docker image with the library installed from source.
@@ -171,55 +174,43 @@ def _prepare_docker_image(
     """
     image_name = f"script_{version_id}:latest"
 
-    # Determine if source is a git URL or local path
-    is_git = (
-        source.startswith("http://")
-        or source.startswith("https://")
-        or source.startswith("git@")
-    )
-
     # Create a temporary directory for the Dockerfile
     with tempfile.TemporaryDirectory() as tmpdir:
         tmpdir_path = Path(tmpdir)
         # tmpdir_path = Path("./tmp").resolve()
-
-        if is_git:
-            # Clone the repository first
-            repo_name = "library_source"
+        dockerfile_content = f"""FROM {base_image}
+WORKDIR /app
+{"\n".join(extra_docker_commands)}"""
+        for n, source in enumerate(libraries):
+            # Determine if source is a git URL or local path
+            is_git = (
+                source.startswith("http://")
+                or source.startswith("https://")
+                or source.startswith("git@")
+            )
+            repo_name = f"library_source{n + 1:03d}"
             repo_path = tmpdir_path / repo_name
-            print(f"Cloning repository: {source}")
-            try:
-                _run_and_stream(
-                    ["git", "clone", source, str(repo_path)],
-                    check=True,
-                )
-            except subprocess.CalledProcessError as e:
-                print("✗ Git clone failed")
-                raise Exception(f"Failed to clone repository: {source}") from e
+            if is_git:
+                # Clone the repository first
+                print(f"Cloning repository: {source}")
+                try:
+                    _run_and_stream(
+                        ["git", "clone", source, str(repo_path)],
+                        check=True,
+                    )
+                except subprocess.CalledProcessError as e:
+                    print("✗ Git clone failed")
+                    raise Exception(f"Failed to clone repository: {source}") from e
+            else:
+                # Local folder - copy it
+                source_path = Path(source).resolve()
+                if not source_path.exists():
+                    raise ValueError(f"Source path does not exist: {source}")
+                shutil.copytree(source_path, repo_path)
 
-            # Create Dockerfile for git source
-            dockerfile_content = f"""FROM {base_image}
-WORKDIR /app
-{"\n".join(extra_docker_commands)}
-COPY {repo_name} /app/library
-RUN pip install --no-cache-dir /app/library
-"""
-        else:
-            # Local folder - copy it
-            source_path = Path(source).resolve()
-            if not source_path.exists():
-                raise ValueError(f"Source path does not exist: {source}")
-
-            dest_path = tmpdir_path / "library_source"
-            shutil.copytree(source_path, dest_path)
-
-            # Create Dockerfile for local source
-            dockerfile_content = f"""FROM {base_image}
-WORKDIR /app
-{"\n".join(extra_docker_commands)}
-COPY library_source /app/library
-RUN pip install --no-cache-dir /app/library
-"""
+                # Create Dockerfile for local source
+            dockerfile_content += f"\nCOPY {repo_name} /app/{repo_name}"
+            dockerfile_content += f"\nRUN pip install --no-cache-dir /app/{repo_name}"
 
         # Write Dockerfile
         dockerfile_path = tmpdir_path / "Dockerfile"
