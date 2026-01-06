@@ -115,6 +115,9 @@ def get_mps_benchmarks() -> list[Benchmark]:
             script="benchmark_mps.py",
             script_folder=Path("./benchmark"),
             version=version,
+            extra_docker_commands=[
+                "RUN pip install --no-cache-dir pyyaml",
+            ],
         )
         for version in collect_all_versions()
     ] + [
@@ -125,7 +128,7 @@ def get_mps_benchmarks() -> list[Benchmark]:
             version=version,
             image="condaforge/miniforge3",
             extra_docker_commands=[
-                "RUN conda install -y -q c-compiler cxx-compiler",
+                "RUN conda install -y -q pyyaml c-compiler cxx-compiler",
             ],
         )
         for version in collect_all_versions()

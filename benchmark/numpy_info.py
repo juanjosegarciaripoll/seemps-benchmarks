@@ -11,7 +11,9 @@ def numpy_info() -> str:
         np.show_config()
     config_str = buf.getvalue()
     if _in_conda():
-        config_str = _conda_blas_backend() + "\n" + config_str
+        config_str = _conda_libraries() + "\n" + config_str
+    else:
+        config_str = _pip_libraries() + "\n" + config_str
     return config_str
 
 
@@ -19,10 +21,22 @@ def _in_conda() -> bool:
     return "CONDA_PREFIX" in os.environ
 
 
-def _conda_blas_backend():
+def _conda_libraries():
     try:
         out = subprocess.check_output(
-            ["conda", "list", "libblas"],
+            ["conda", "list"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        return out
+    except Exception:
+        return "Unknown Conda libraries"
+
+
+def _pip_libraries():
+    try:
+        out = subprocess.check_output(
+            ["pip", "list"],
             stderr=subprocess.DEVNULL,
             text=True,
         )

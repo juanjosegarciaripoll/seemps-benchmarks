@@ -3,7 +3,7 @@ import numpy as np
 import sys
 import seemps
 from seemps.state import CanonicalMPS, GHZ, scprod, DEFAULT_STRATEGY, random_uniform_mps
-from benchmark import BenchmarkSet, BenchmarkGroup
+from benchmark import BenchmarkSet, BenchmarkGroup  # type: ignore
 from numpy_info import numpy_info
 
 GENERATOR = np.random.default_rng(13221231)

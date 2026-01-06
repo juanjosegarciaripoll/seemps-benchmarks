@@ -33,7 +33,7 @@ def _make_html(items: dict[str, list[BenchmarkItem]]) -> str:
     title = f"Report {datetime.today()}"
     some_key = list(items.items())[0][0]
     configuration = [
-        f"<h2>{i.label}</h2><div>{i.environment}</div>"  # type: ignore
+        f"<h2>{i.label}</h2><pre>{i.environment}</pre>"  # type: ignore
         for i in items[some_key]
     ]
     output = (
