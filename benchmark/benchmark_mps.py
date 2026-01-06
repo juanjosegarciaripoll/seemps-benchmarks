@@ -64,24 +64,14 @@ def run_all():
                 name="RMPS",
                 items=[
                     ("scprod", scalar_product, make_two_ghz),
+                    ("canonical", canonicalize, random_mps),
+                    ("simplify", canonicalize, random_mps),
                 ],
             ),
             BenchmarkGroup.run(
                 name="CMPS",
                 items=[
                     ("scprod", scalar_product, make_two_ghz),
-                ],
-            ),
-            BenchmarkGroup.run(
-                name="RMPS",
-                items=[
-                    ("canonical", canonicalize, random_mps),
-                ],
-            ),
-            BenchmarkGroup.run(
-                name="RMPS",
-                items=[
-                    ("simplify", canonicalize, random_mps),
                 ],
             ),
         ],

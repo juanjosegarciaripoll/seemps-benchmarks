@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import tomllib
 from docker import run_script_with_docker
+from benchmark.report import make_full_html_report
 
 VERSIONS_FOLDER = Path("./versions")
 SCRATCH_FOLDER = Path("./scratch")
@@ -103,8 +104,8 @@ def list_local_versions() -> None:
         print(f"- Folder {folder} has branch {get_git_branch(folder)}")
 
 
-def run_mps_benchmark(force: bool = False, error_if_fail: bool = True):
-    MPS_BENCHMARKS = [
+def get_mps_benchmarks() -> list[Benchmark]:
+    return [
         Benchmark(
             name=version.name,
             script="benchmark_mps.py",
@@ -114,13 +115,20 @@ def run_mps_benchmark(force: bool = False, error_if_fail: bool = True):
         for version in collect_all_versions()
     ]
 
-    for b in MPS_BENCHMARKS:
+
+def run_mps_benchmark(force: bool = False, error_if_fail: bool = True):
+    for b in get_mps_benchmarks():
         b.run(force=force, error_if_fail=error_if_fail)
+
+
+def get_mps_benchmark_files() -> list[Path]:
+    return [b.output for b in get_mps_benchmarks()]
 
 
 def main():
     parser = argparse.ArgumentParser("run", description="Run benchmarks")
     parser.add_argument("--mps", action="store_true", help="Run MPS benchmarks")
+    parser.add_argument("--html", action="store_true", help="Produce HTML report")
     parser.add_argument("--versions", action="store_true", help="List active versions")
     parser.add_argument("--force", action="store_true", help="Force benchmark rerun")
     args = parser.parse_args(sys.argv[1:])
@@ -128,6 +136,10 @@ def main():
         list_local_versions()
     if args.mps:
         run_mps_benchmark(force=args.force)
+        if args.html:
+            make_full_html_report(
+                get_mps_benchmark_files(), Path("reports") / "mps.html"
+            )
 
 
 if __name__ == "__main__":

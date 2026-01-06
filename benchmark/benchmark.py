@@ -1,6 +1,8 @@
+from __future__ import annotations
 from dataclasses import dataclass, field
 from collections.abc import Iterable
 from typing import Callable, Any
+from pathlib import Path
 import json
 import time
 import gc
@@ -104,7 +106,7 @@ class BenchmarkGroup:
     items: list[BenchmarkItem]
 
     @staticmethod
-    def run(name: str, items: list[tuple[str, Callable, Callable]]) -> "BenchmarkGroup":
+    def run(name: str, items: list[tuple[str, Callable, Callable]]) -> BenchmarkGroup:
         print("-" * 50, file=sys.stderr)
         print(f"Executing group {name}", file=sys.stderr)
         return BenchmarkGroup(
@@ -142,10 +144,10 @@ class BenchmarkSet:
     groups: list[BenchmarkGroup]
     environment: str
 
-    def write(self, filename: str | None = None):
-        if not filename:
-            filename = self.name + ".json"
-        if filename == "stdout":
+    def write(self, filename: Path | str | None = None):
+        if filename is None:
+            filename = Path(self.name + ".json")
+        if isinstance(filename, str) and filename == "stdout":
             json.dump(self.tojson(), sys.stdout)
         else:
             with open(filename, "w") as f:
@@ -179,7 +181,7 @@ class BenchmarkSet:
         )
 
     @staticmethod
-    def fromjson_file(filename: str) -> "BenchmarkSet":
+    def fromjson_file(filename: Path) -> "BenchmarkSet":
         with open(filename, "r") as f:
             return BenchmarkSet.fromjson(json.load(f))
 
