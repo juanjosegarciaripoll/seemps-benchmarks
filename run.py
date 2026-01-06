@@ -1,5 +1,132 @@
+from __future__ import annotations
+import argparse
+import sys
+from pathlib import Path
+import subprocess
+import tomllib
+from docker import run_script_with_docker
+
+VERSIONS_FOLDER = Path("./versions")
+SCRATCH_FOLDER = Path("./scratch")
+
+
+class Benchmark:
+    name: str
+    script: str
+    script_folder: Path
+    version: Path | str
+    output: Path
+    image: str
+
+    def __init__(
+        self,
+        name: str,
+        script: str,
+        script_folder: Path,
+        version: Path | str,
+        image: str | None = None,
+        output: Path | None = None,
+    ):
+        self.name = name
+        if output is None:
+            output = SCRATCH_FOLDER / (name + ".txt")
+        self.output = output
+        if not script_folder.exists():
+            raise Exception(f"Cannot find scripts folder {script_folder}")
+        if not (script_folder / script).exists():
+            raise Exception(f"Cannot find {script} within {script_folder}")
+        self.script = script
+        self.script_folder = script_folder
+        if isinstance(version, str):
+            if version[:8] != "https://" and version[:7] != "http://":
+                raise Exception(f"Invalid url {version}")
+        elif not version.exists():
+            raise Exception(f"Invalid path {version}")
+        self.version = version
+        if image is None:
+            python_version = sys.version_info
+            image = f"python:{python_version.major}.{python_version.minor}"
+        self.image = image
+
+    @property
+    def version_str(self) -> str:
+        if isinstance(self.version, str):
+            return self.version
+        return self.version.absolute().as_posix()
+
+    def run(
+        self,
+        force: bool = False,
+        error_if_fail: bool = False,
+    ) -> bool:
+        if not force and self.output.exists():
+            print(f"✓ refusing to repeat benchmark {self.name}")
+            return True
+        ok = run_script_with_docker(
+            self.name,
+            self.script,
+            self.script_folder,
+            self.image,
+            self.version_str,
+            self.output,
+        )
+        if error_if_fail and not ok:
+            raise Exception(f"Benchmark {self.name} failed")
+        return ok
+
+
+def get_git_branch(path):
+    return subprocess.check_output(
+        ["git", "-C", path, "rev-parse", "--abbrev-ref", "HEAD"],
+        stderr=subprocess.DEVNULL,
+        text=True,
+    ).strip()
+
+
+def is_seemps_folder(child: Path) -> bool:
+    if child.is_dir():
+        pyproject = child / "pyproject.toml"
+        if pyproject.exists():
+            with pyproject.open("rb") as f:
+                toml = tomllib.load(f)
+                name = toml["project"]["name"]
+                return name.lower() == "seemps"
+    return False
+
+
+def collect_all_versions() -> list[Path]:
+    return [child for child in VERSIONS_FOLDER.iterdir() if is_seemps_folder(child)]
+
+
+def list_local_versions() -> None:
+    for folder in collect_all_versions():
+        print(f"- Folder {folder} has branch {get_git_branch(folder)}")
+
+
+def run_mps_benchmark(force: bool = False, error_if_fail: bool = True):
+    MPS_BENCHMARKS = [
+        Benchmark(
+            name=version.name,
+            script="benchmark_mps.py",
+            script_folder=Path("./benchmark"),
+            version=version,
+        )
+        for version in collect_all_versions()
+    ]
+
+    for b in MPS_BENCHMARKS:
+        b.run(force=force, error_if_fail=error_if_fail)
+
+
 def main():
-    print("Hello from seemps-benchmarks!")
+    parser = argparse.ArgumentParser("run", description="Run benchmarks")
+    parser.add_argument("--mps", action="store_true", help="Run MPS benchmarks")
+    parser.add_argument("--versions", action="store_true", help="List active versions")
+    args = parser.parse_args(sys.argv[1:])
+    if args.versions:
+        list_local_versions()
+    if args.mps:
+        run_mps_benchmark()
 
 
 if __name__ == "__main__":
