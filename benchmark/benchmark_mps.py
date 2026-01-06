@@ -57,7 +57,7 @@ def run_all():
     warmup(64 * 10 * 2 * 10)
     data = BenchmarkSet(
         name="Numpy",
-        environment=system_version() + "\n" + str(np.show_config("dicts")),
+        environment=system_version(),
         groups=[
             BenchmarkGroup.run(
                 name="MPS",
