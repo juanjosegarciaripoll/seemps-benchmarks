@@ -22,6 +22,7 @@ def _run_and_stream(cmd, check=True, **kwargs):
     print(f"\n*Executing command:\n{' '.join(cmd)}")
     process = subprocess.Popen(
         cmd,
+        stdin=None,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
