@@ -1,9 +1,10 @@
 # pyright: standard
 import numpy as np
 import sys
-from benchmark import BenchmarkSet, BenchmarkGroup
 import seemps
 from seemps.state import CanonicalMPS, GHZ, scprod, DEFAULT_STRATEGY, random_uniform_mps
+from benchmark import BenchmarkSet, BenchmarkGroup
+from numpy_info import numpy_info
 
 GENERATOR = np.random.default_rng(13221231)
 
@@ -15,7 +16,11 @@ def warmup(size, dtype=np.double):
 
 def system_version():
     v = sys.version_info
-    return f"Python {v.major}.{v.minor}.{v.micro} NumPy {np.version.full_version}"
+    return (
+        f"Python {v.major}.{v.minor}.{v.micro} NumPy {np.version.full_version}"
+        + "\n"
+        + numpy_info()
+    )
 
 
 def propagate_size(size):
@@ -52,7 +57,7 @@ def run_all():
     warmup(64 * 10 * 2 * 10)
     data = BenchmarkSet(
         name="Numpy",
-        environment=system_version(),
+        environment=system_version() + "\n" + str(np.show_config("dicts")),
         groups=[
             BenchmarkGroup.run(
                 name="MPS",

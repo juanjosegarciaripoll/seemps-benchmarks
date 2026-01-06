@@ -4,8 +4,8 @@ from datetime import datetime
 import matplotlib.pyplot as plt
 
 
-def make_full_html_report(files: list[Path], filename: Path):
-    all_sets = [BenchmarkSet.fromjson_file(f) for f in files]
+def make_full_html_report(files: list[tuple[str, Path]], filename: Path):
+    all_sets = [(name, BenchmarkSet.fromjson_file(f)) for name, f in files]
 
     items = _extract_items(all_sets)
 
@@ -13,12 +13,16 @@ def make_full_html_report(files: list[Path], filename: Path):
         print(_make_html(items), file=output)
 
 
-def _extract_items(sets: list[BenchmarkSet]) -> dict[str, list[BenchmarkItem]]:
+def _extract_items(
+    sets: list[tuple[str, BenchmarkSet]],
+) -> dict[str, list[BenchmarkItem]]:
     output: dict[str, list[BenchmarkItem]] = {}
-    for s in sets:
+    for label, s in sets:
         for g in s.groups:
             for i in g.items:
                 name = g.name + " " + i.name
+                i.label = label  # type: ignore
+                i.environment = s.environment  # type: ignore
                 i_list = output.get(name, [])
                 i_list.append(i)
                 output[name] = i_list
@@ -27,15 +31,22 @@ def _extract_items(sets: list[BenchmarkSet]) -> dict[str, list[BenchmarkItem]]:
 
 def _make_html(items: dict[str, list[BenchmarkItem]]) -> str:
     title = f"Report {datetime.today()}"
+    some_key = list(items.items())[0][0]
+    configuration = [
+        f"<h2>{i.label}</h2><div>{i.environment}</div>"  # type: ignore
+        for i in items[some_key]
+    ]
     output = (
         "<html>"
-        + f"<title>{title}</title>"
-        + "<body>"
+        + f"\n<title>{title}</title>"
+        + "\n<body>"
         + "\n\n".join(
             _output_plot(name, item_list) for name, item_list in items.items()
         )
-        + "</body>"
-        + "</html>"
+        + "\n<h1>Config</h1>"
+        + "\n".join(configuration)
+        + "\n</body>"
+        + "\n</html>"
     )
     return output
 
@@ -45,7 +56,7 @@ def _output_plot(name: str, items: list[BenchmarkItem]) -> str:
     output = f"\n<h2>{name}</h2>"
     fig, ax = plt.subplots()
     for item in items:
-        ax.plot(item.sizes, item.times, label=item.name)
+        ax.plot(item.sizes, item.times, label=item.label)  # type: ignore
     ax.legend()
     ax.set_xlabel("Size")
     ax.set_ylabel("Time (s)")

@@ -3,6 +3,8 @@ import subprocess
 import tempfile
 import shutil
 import sys
+import threading
+import queue
 
 
 def _run_and_stream(cmd, check=True, **kwargs):
@@ -23,39 +25,57 @@ def _run_and_stream(cmd, check=True, **kwargs):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
-        bufsize=1,  # Line buffered
+        bufsize=0,  # Unbuffered
     )
-    stdout, stderr = process.stdout, process.stderr
-    assert stdout is not None and stderr is not None
 
     stdout_lines = []
     stderr_lines = []
+    output_queue = queue.Queue()
 
-    # Read output in real-time
-    while True:
-        stdout_line = stdout.readline()
-        stderr_line = stderr.readline()
+    def reader(pipe, pipe_name):
+        """Read from pipe and put lines in queue."""
+        try:
+            for line in iter(pipe.readline, ""):
+                if line:
+                    output_queue.put((pipe_name, line))
+            pipe.close()
+        except Exception:
+            output_queue.put((pipe_name, None))
 
-        if stdout_line:
-            print(stdout_line, end="", flush=True)
-            stdout_lines.append(stdout_line)
+    # Start threads to read stdout and stderr simultaneously
+    stdout_thread = threading.Thread(target=reader, args=(process.stdout, "stdout"))
+    stderr_thread = threading.Thread(target=reader, args=(process.stderr, "stderr"))
+    stdout_thread.daemon = True
+    stderr_thread.daemon = True
+    stdout_thread.start()
+    stderr_thread.start()
 
-        if stderr_line:
-            print(stderr_line, end="", file=sys.stderr, flush=True)
-            stderr_lines.append(stderr_line)
+    # Process output as it comes in
+    active_threads = 2
+    while active_threads > 0:
+        try:
+            pipe_name, line = output_queue.get(timeout=0.1)
+            if line is None:
+                active_threads -= 1
+                continue
 
-        # Check if process has finished
-        if process.poll() is not None and not stdout_line and not stderr_line:
-            break
+            if pipe_name == "stdout":
+                print(line, end="", flush=True)
+                stdout_lines.append(line)
+            else:  # stderr
+                print(line, end="", file=sys.stderr, flush=True)
+                stderr_lines.append(line)
+        except queue.Empty:
+            # Check if process has finished
+            if process.poll() is not None:
+                # Give threads a moment to finish
+                stdout_thread.join(timeout=0.1)
+                stderr_thread.join(timeout=0.1)
+                if not stdout_thread.is_alive() and not stderr_thread.is_alive():
+                    break
 
-    # Get any remaining output
-    remaining_stdout, remaining_stderr = process.communicate()
-    if remaining_stdout:
-        print(remaining_stdout, end="", flush=True)
-        stdout_lines.append(remaining_stdout)
-    if remaining_stderr:
-        print(remaining_stderr, end="", file=sys.stderr, flush=True)
-        stderr_lines.append(remaining_stderr)
+    # Wait for process to complete
+    process.wait()
 
     stdout_text = "".join(stdout_lines)
     stderr_text = "".join(stderr_lines)
@@ -160,7 +180,7 @@ def _prepare_docker_image(
     # Create a temporary directory for the Dockerfile
     with tempfile.TemporaryDirectory() as tmpdir:
         tmpdir_path = Path(tmpdir)
-        tmpdir_path = Path("./tmp").resolve()
+        # tmpdir_path = Path("./tmp").resolve()
 
         if is_git:
             # Clone the repository first

@@ -125,8 +125,7 @@ def get_mps_benchmarks() -> list[Benchmark]:
             version=version,
             image="condaforge/miniforge3",
             extra_docker_commands=[
-                "RUN conda config --set show_progress false",
-                "RUN conda install -y --no-progress compilers make cmake",
+                "RUN conda install -y -q c-compiler cxx-compiler",
             ],
         )
         for version in collect_all_versions()
@@ -138,8 +137,8 @@ def run_mps_benchmark(force: bool = False, error_if_fail: bool = True):
         b.run(force=force, error_if_fail=error_if_fail)
 
 
-def get_mps_benchmark_files() -> list[Path]:
-    return [b.output for b in get_mps_benchmarks()]
+def get_mps_benchmark_files() -> list[tuple[str, Path]]:
+    return [(b.name, b.output) for b in get_mps_benchmarks()]
 
 
 def main():
