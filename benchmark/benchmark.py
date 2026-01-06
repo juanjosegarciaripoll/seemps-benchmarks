@@ -91,7 +91,10 @@ class BenchmarkItem:
                 args = setup(s)
             timing = BenchmarkItem.autorange(run_function, limit)
             times.append(timing)
-            print(f"Executing item {name} at size {s} took {timing:5g} seconds")
+            print(
+                f"Executing item {name} at size {s} took {timing:5g} seconds",
+                file=sys.stderr,
+            )
         return BenchmarkItem(name=name, sizes=sizes, times=times)
 
 
@@ -102,8 +105,8 @@ class BenchmarkGroup:
 
     @staticmethod
     def run(name: str, items: list[tuple[str, Callable, Callable]]) -> "BenchmarkGroup":
-        print("-" * 50)
-        print(f"Executing group {name}")
+        print("-" * 50, file=sys.stderr)
+        print(f"Executing group {name}", file=sys.stderr)
         return BenchmarkGroup(
             name=name, items=[BenchmarkItem.run(*item) for item in items]
         )
@@ -223,9 +226,9 @@ class BenchmarkItemAggregate:
         self.times = np.array([i.times for i in items])
         if group_name == "RTensor" and item_name == "plus":
             for set in benchmarks:
-                print(set.name)
+                print(set.name, file=sys.stderr)
                 group = set.find_group(group_name)
                 item = group.find_item(item_name)
-                print(item.times)
-            print(self.columns)
-            print(self.times)
+                print(item.times, file=sys.stderr)
+            print(self.columns, file=sys.stderr)
+            print(self.times, file=sys.stderr)

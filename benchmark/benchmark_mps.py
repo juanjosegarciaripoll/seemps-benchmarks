@@ -86,13 +86,11 @@ def run_all():
             ),
         ],
     )
-    print("JSON:", flush=True)
     data.write("stdout")
 
 
 if __name__ == "__main__":
     try:
-        print(sys.argv)
         run_all()
     except Exception as e:
-        print(f"Exception found:\n{e}")
+        print(f"Exception found:\n{e}", file=sys.stderr)
