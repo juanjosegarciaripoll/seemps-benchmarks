@@ -118,7 +118,7 @@ def run_script_with_docker(
         # Save results
         with output_file.open("w") as f:
             f.write(output)
-        print(f"✓ script completed successfully for {version_id}")
+        print(f"\n✓ script completed successfully for {version_id}")
         return True
 
     finally:
