@@ -18,6 +18,7 @@ class Benchmark:
     version: Path | str
     output: Path
     image: str
+    extra_docker_commands: list[str]
 
     def __init__(
         self,
@@ -27,6 +28,7 @@ class Benchmark:
         version: Path | str,
         image: str | None = None,
         output: Path | None = None,
+        extra_docker_commands: list[str] = [],
     ):
         self.name = name
         if output is None:
@@ -48,6 +50,7 @@ class Benchmark:
             python_version = sys.version_info
             image = f"python:{python_version.major}.{python_version.minor}"
         self.image = image
+        self.extra_docker_commands = extra_docker_commands
 
     @property
     def version_str(self) -> str:
@@ -70,6 +73,7 @@ class Benchmark:
             self.image,
             self.version_str,
             self.output,
+            self.extra_docker_commands,
         )
         if error_if_fail and not ok:
             raise Exception(f"Benchmark {self.name} failed")
@@ -111,6 +115,19 @@ def get_mps_benchmarks() -> list[Benchmark]:
             script="benchmark_mps.py",
             script_folder=Path("./benchmark"),
             version=version,
+        )
+        for version in collect_all_versions()
+    ] + [
+        Benchmark(
+            name="conda " + version.name,
+            script="benchmark_mps.py",
+            script_folder=Path("./benchmark"),
+            version=version,
+            image="condaforge/miniforge3",
+            extra_docker_commands=[
+                "RUN conda config --set show_progress false",
+                "RUN conda install -y --no-progress compilers make cmake",
+            ],
         )
         for version in collect_all_versions()
     ]

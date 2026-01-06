@@ -17,6 +17,7 @@ def _run_and_stream(cmd, check=True, **kwargs):
     Returns:
         CompletedProcess with stdout and stderr captured
     """
+    print(f"\n*Executing command:\n{' '.join(cmd)}")
     process = subprocess.Popen(
         cmd,
         stdout=subprocess.PIPE,
@@ -78,6 +79,7 @@ def run_script_with_docker(
     docker_image: str,
     source: str,
     output_file: Path,
+    extra_docker_commands: list[str],
 ) -> bool:
     """
     Run a script using Docker with a specific library version.
@@ -96,7 +98,7 @@ def run_script_with_docker(
     Raises:
         Exception: If image creation or script execution fails
     """
-    version_id = f"v{name}_{docker_image.replace(':', '_').replace('/', '_')}"
+    version_id = f"v{name.lower().replace(' ', '_')}_{docker_image.replace(':', '_').replace('/', '_')}"
     print(f"\n{'=' * 60}")
     print(f"Running script for version: {version_id}")
     print(f"Docker image: {docker_image}")
@@ -106,7 +108,9 @@ def run_script_with_docker(
     image_name = None
     try:
         # Prepare the Docker image with the library installed
-        image_name = _prepare_docker_image(docker_image, source, version_id)
+        image_name = _prepare_docker_image(
+            docker_image, source, version_id, extra_docker_commands
+        )
 
         # Run the script in the container
         output = _run_script_in_container(
@@ -127,7 +131,9 @@ def run_script_with_docker(
             _cleanup_docker_image(image_name)
 
 
-def _prepare_docker_image(base_image: str, source: str, version_id: str) -> str:
+def _prepare_docker_image(
+    base_image: str, source: str, version_id: str, extra_docker_commands: list[str]
+) -> str:
     """
     Prepare a Docker image with the library installed from source.
 
@@ -154,6 +160,7 @@ def _prepare_docker_image(base_image: str, source: str, version_id: str) -> str:
     # Create a temporary directory for the Dockerfile
     with tempfile.TemporaryDirectory() as tmpdir:
         tmpdir_path = Path(tmpdir)
+        tmpdir_path = Path("./tmp").resolve()
 
         if is_git:
             # Clone the repository first
@@ -172,6 +179,7 @@ def _prepare_docker_image(base_image: str, source: str, version_id: str) -> str:
             # Create Dockerfile for git source
             dockerfile_content = f"""FROM {base_image}
 WORKDIR /app
+{"\n".join(extra_docker_commands)}
 COPY {repo_name} /app/library
 RUN pip install --no-cache-dir /app/library
 """
@@ -187,6 +195,7 @@ RUN pip install --no-cache-dir /app/library
             # Create Dockerfile for local source
             dockerfile_content = f"""FROM {base_image}
 WORKDIR /app
+{"\n".join(extra_docker_commands)}
 COPY library_source /app/library
 RUN pip install --no-cache-dir /app/library
 """
@@ -198,9 +207,19 @@ RUN pip install --no-cache-dir /app/library
 
         # Build the image
         print(f"Building Docker image: {image_name}")
+        print(f"Docker content:\n{dockerfile_content}")
         try:
             _run_and_stream(
-                ["docker", "build", "-t", image_name, str(tmpdir_path)],
+                [
+                    "docker",
+                    "build",
+                    "-D",
+                    "--progress",
+                    "plain",
+                    "-t",
+                    image_name,
+                    str(tmpdir_path),
+                ],
                 check=True,
             )
         except subprocess.CalledProcessError as e:
